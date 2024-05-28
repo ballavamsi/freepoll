@@ -7,3 +7,9 @@
 /.vs/freepoll/v16/TestStore/0/000.testlog
 *.log
 actions-runner/_work/freepoll/freepoll/
+/.vs/*
+/freepoll/Properties/*
+/.vs/freepoll/*
+.vs
+actions-runner/
+*/.vscode/*

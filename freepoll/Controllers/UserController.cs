@@ -1,4 +1,4 @@
-using AutoMapper;
+﻿using freepoll.Mapping;
 using freepoll.Auth;
 using freepoll.Common;
 using freepoll.Models;
@@ -18,7 +18,7 @@ namespace freepoll.Controllers
     public class UserController : ControllerBase
     {
         private readonly FreePollDBContext _dBContext;
-        private readonly IMapper _mapper;
+        private readonly FreePollMapper _mapper;
         private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly IMemoryCache _memoryCache;
         private readonly ISocialTokenVerifier _tokenVerifier;
@@ -26,7 +26,7 @@ namespace freepoll.Controllers
 
         public UserController(
             FreePollDBContext dBContext,
-            IMapper mapper,
+            FreePollMapper mapper,
             IHttpContextAccessor httpContextAccessor,
             IMemoryCache memoryCache,
             ISocialTokenVerifier tokenVerifier,

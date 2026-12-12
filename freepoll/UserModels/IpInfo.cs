@@ -1,31 +1,31 @@
-﻿using Newtonsoft.Json;
+﻿using System.Text.Json.Serialization;
 
 namespace freepoll.UserModels
 {
     public class IpInfo
     {
-        [JsonProperty("ip")]
+        [JsonPropertyName("ip")]
         public string Ip { get; set; }
 
-        [JsonProperty("hostname")]
+        [JsonPropertyName("hostname")]
         public string Hostname { get; set; }
 
-        [JsonProperty("city")]
+        [JsonPropertyName("city")]
         public string City { get; set; }
 
-        [JsonProperty("region")]
+        [JsonPropertyName("region")]
         public string Region { get; set; }
 
-        [JsonProperty("country")]
+        [JsonPropertyName("country")]
         public string Country { get; set; }
 
-        [JsonProperty("loc")]
+        [JsonPropertyName("loc")]
         public string Loc { get; set; }
 
-        [JsonProperty("org")]
+        [JsonPropertyName("org")]
         public string Org { get; set; }
 
-        [JsonProperty("postal")]
+        [JsonPropertyName("postal")]
         public string Postal { get; set; }
     }
 

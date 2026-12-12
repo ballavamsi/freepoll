@@ -1,4 +1,4 @@
-using AutoMapper;
+﻿using freepoll.Mapping;
 using freepoll.Common;
 using freepoll.Helpers;
 using freepoll.Models;
@@ -18,11 +18,11 @@ namespace freepoll.Controllers
     public class PollController : ControllerBase
     {
         private readonly FreePollDBContext _dBContext;
-        private readonly IMapper _mapper;
+        private readonly FreePollMapper _mapper;
         private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly IMemoryCache _memoryCache;
 
-        public PollController(FreePollDBContext dBContext, IMapper mapper, IHttpContextAccessor httpContextAccessor, IMemoryCache memoryCache)
+        public PollController(FreePollDBContext dBContext, FreePollMapper mapper, IHttpContextAccessor httpContextAccessor, IMemoryCache memoryCache)
         {
             _dBContext = dBContext;
             _mapper = mapper;
@@ -39,7 +39,7 @@ namespace freepoll.Controllers
             _memoryCache.TryGetValue(userId, out user);
             if (user == null) return Unauthorized(Messages.UserNotFoundError);
 
-            Poll p = _mapper.Map<Poll>(newPoll);
+            Poll p = _mapper.ToPoll(newPoll);
             p.CreatedDate = DateTime.UtcNow;
             p.CreatedBy = user.Userid;
 
@@ -65,7 +65,7 @@ namespace freepoll.Controllers
             _dBContext.PollOptions.AddRange(lstPollOptions);
             _dBContext.SaveChanges();
 
-            PollViewModel pCache = _mapper.Map<PollViewModel>(p);
+            PollViewModel pCache = _mapper.ToPollViewModel(p);
             pCache.PollOptions = lstPollOptions;
 
             _memoryCache.Set($"dbpoll_id_{p.PollId}", p, Resources.CachedTime);
@@ -93,7 +93,7 @@ namespace freepoll.Controllers
                 return Ok(pollView);
 
             Poll poll = _dBContext.Poll.Where(x => x.PollId == id).FirstOrDefault();
-            pollView = _mapper.Map<PollViewModel>(poll);
+            pollView = _mapper.ToPollViewModel(poll);
             List<PollOptions> options = _dBContext.PollOptions.Where(x => x.PollId == id).ToList();
             pollView.PollOptions = options;
 
@@ -114,7 +114,7 @@ namespace freepoll.Controllers
             if (poll == null) return NotFound(Messages.PollNotFoundError);
             if (poll.Enddate <= DateTime.Now.Date.AddDays(1).AddSeconds(-1)) return BadRequest(Messages.PollEnded);
 
-            pollView = _mapper.Map<PollViewModel>(poll);
+            pollView = _mapper.ToPollViewModel(poll);
 
             List<PollOptions> options = _dBContext.PollOptions.Where(x => x.PollId == poll.PollId).ToList();
             pollView.PollOptions = options;

@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+﻿using freepoll.Mapping;
 using freepoll.Common;
 using freepoll.Helpers;
 using freepoll.Models;
@@ -19,11 +19,11 @@ namespace freepoll.Controllers
     public class SurveyController : Controller
     {
         private readonly FreePollDBContext _dBContext;
-        private readonly IMapper _mapper;
+        private readonly FreePollMapper _mapper;
         private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly IMemoryCache _memoryCache;
 
-        public SurveyController(FreePollDBContext dBContext, IMapper mapper, IHttpContextAccessor httpContextAccessor, IMemoryCache memoryCache)
+        public SurveyController(FreePollDBContext dBContext, FreePollMapper mapper, IHttpContextAccessor httpContextAccessor, IMemoryCache memoryCache)
         {
             _dBContext = dBContext;
             _mapper = mapper;
@@ -42,7 +42,7 @@ namespace freepoll.Controllers
 
             int? PublishedStatusId = _dBContext.Status.Where(x => x.Statusname == "Published").Select(x => x.Statusid).FirstOrDefault();
 
-            Survey s = _mapper.Map<Survey>(newSurvey);
+            Survey s = _mapper.ToSurvey(newSurvey);
             s.StatusId = PublishedStatusId;
             s.CreatedDate = DateTime.UtcNow;
             s.CreatedBy = user.Userid;
@@ -55,7 +55,7 @@ namespace freepoll.Controllers
             int qcount = 0;
             foreach (var item in newSurvey.SurveyQuestions)
             {
-                SurveyQuestions question = _mapper.Map<SurveyQuestions>(item);
+                SurveyQuestions question = _mapper.ToSurveyQuestions(item);
                 question.SurveyId = s.Surveyid;
                 question.CreatedBy = Convert.ToInt32(s.CreatedBy);
                 question.CreatedDate = DateTime.UtcNow;
@@ -108,7 +108,7 @@ namespace freepoll.Controllers
             if (sur == null)
                 return BadRequest(Messages.SurveyNotFoundError);
 
-            surview = _mapper.Map<SurveyViewModel>(sur);
+            surview = _mapper.ToSurveyViewModel(sur);
 
             List<SurveyQuestions> questions = _dBContext.SurveyQuestions.Where(x => x.SurveyId == id && x.StatusId != (int)EnumStatus.Deleted).ToList();
 
@@ -116,7 +116,7 @@ namespace freepoll.Controllers
 
             foreach (var item in questions)
             {
-                SurveyQuestionsViewModel viewquestion = _mapper.Map<SurveyQuestionsViewModel>(item);
+                SurveyQuestionsViewModel viewquestion = _mapper.ToSurveyQuestionsViewModel(item);
                 List<SurveyQuestionOptions> options = new List<SurveyQuestionOptions>();
                 options = _dBContext.SurveyQuestionOptions.Where(x => x.SurveyQuestionId == item.SurveyQuestionId).OrderBy(x => x.OptionKey).ToList();
                 Dictionary<string, object> dict = new Dictionary<string, object>();
@@ -573,7 +573,7 @@ namespace freepoll.Controllers
         [HttpGet]
         public IActionResult UserSurveyReports(string surveyGuid, int surveyQuestionId)
         {
-            SurveyMetrics metric = new SurveyMetrics(_dBContext, _mapper);
+            SurveyMetrics metric = new SurveyMetrics(_dBContext);
             string userId = Request.Headers[Constants.UserToken];
             User user;
             _memoryCache.TryGetValue(userId, out user);
@@ -644,7 +644,7 @@ namespace freepoll.Controllers
         [HttpGet]
         public IActionResult UserSurveyReports(string surveyGuid)
         {
-            SurveyMetrics metric = new SurveyMetrics(_dBContext, _mapper);
+            SurveyMetrics metric = new SurveyMetrics(_dBContext);
 
             SurveyMetricViewModel surveyMetric = new SurveyMetricViewModel();
 
@@ -747,7 +747,7 @@ namespace freepoll.Controllers
 
             if (survey == null) return BadRequest(Messages.SurveyNotFoundError);
 
-            surview = _mapper.Map<SurveyViewModel>(survey);
+            surview = _mapper.ToSurveyViewModel(survey);
 
             List<SurveyQuestions> surveyQuestions = _dBContext.SurveyQuestions.Where(x => x.StatusId != (int)EnumStatus.Deleted && x.SurveyId == survey.Surveyid).ToList();
             List<QuestionType> questiontypes = _dBContext.QuestionType.ToList();
@@ -755,7 +755,7 @@ namespace freepoll.Controllers
 
             foreach (var item in surveyQuestions)
             {
-                SurveyQuestionsViewModel viewquestion = _mapper.Map<SurveyQuestionsViewModel>(item);
+                SurveyQuestionsViewModel viewquestion = _mapper.ToSurveyQuestionsViewModel(item);
                 List<SurveyFeedbackQuestionOptions> surveyFeedbackquestionoptions = new List<SurveyFeedbackQuestionOptions>();
                 List<string> selectedoptions = new List<string>();
                 string optiontypevalue = null;
@@ -788,7 +788,7 @@ namespace freepoll.Controllers
             }
             surview.SurveyQuestions = viewquestions;
 
-            surveyUserFeedbackViewModel = _mapper.Map<SurveyUserFeedbackViewModel>(surview);
+            surveyUserFeedbackViewModel = _mapper.ToSurveyUserFeedbackViewModel(surview);
             surveyUserFeedbackViewModel.SurveyFeedbacks = new List<SurveyFeedback>() { surveyFeedback };
 
             _memoryCache.Set($"survey_feedback_{surveyUserGuid}", surveyUserFeedbackViewModel, Resources.CachedTime);

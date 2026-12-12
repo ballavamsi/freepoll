@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+﻿using freepoll.Mapping;
 using freepoll.Common;
 using freepoll.Helpers;
 using freepoll.Models;
@@ -18,11 +18,11 @@ namespace freepoll.Controllers
     public class DashboardController : ControllerBase
     {
         private readonly FreePollDBContext _dBContext;
-        private readonly IMapper _mapper;
+        private readonly FreePollMapper _mapper;
         private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly IMemoryCache _memoryCache;
 
-        public DashboardController(FreePollDBContext dBContext, IMapper mapper, IHttpContextAccessor httpContextAccessor, IMemoryCache memoryCache)
+        public DashboardController(FreePollDBContext dBContext, FreePollMapper mapper, IHttpContextAccessor httpContextAccessor, IMemoryCache memoryCache)
         {
             _dBContext = dBContext;
             _mapper = mapper;

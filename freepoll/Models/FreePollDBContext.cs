@@ -69,7 +69,7 @@ namespace freepoll.Models
             modelBuilder.Entity<Poll>(entity =>
             {
                 entity.HasIndex(e => e.PollGuid)
-                    .HasName("poll_guid")
+                    .HasDatabaseName("poll_guid")
                     .IsUnique();
 
                 entity.Property(e => e.PollId)
@@ -134,7 +134,7 @@ namespace freepoll.Models
                 entity.ToTable("Poll_Options");
 
                 entity.HasIndex(e => new { e.PollId, e.PollOptionId })
-                    .HasName("poll_id")
+                    .HasDatabaseName("poll_id")
                     .IsUnique();
 
                 entity.Property(e => e.PollOptionId)
@@ -265,7 +265,7 @@ namespace freepoll.Models
             modelBuilder.Entity<Survey>(entity =>
             {
                 entity.HasIndex(e => e.SurveyGuid)
-                    .HasName("survey_guid")
+                    .HasDatabaseName("survey_guid")
                     .IsUnique();
 
                 entity.Property(e => e.Surveyid)

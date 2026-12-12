@@ -1,72 +1,38 @@
-﻿using System;
-using System.IO;
+using System;
 using System.Security.Cryptography;
-using System.Text;
 
 namespace freepoll.Common
 {
     public static class Security
     {
-        public static string Encrypt(string encryptString)
+        /// <summary>
+        /// Creates an opaque, unguessable session token.
+        /// </summary>
+        /// <remarks>
+        /// This replaces the previous AES helper, which derived the IV from the key
+        /// (so it was constant across every call, making identical plaintext produce
+        /// identical ciphertext), used a hardcoded salt with Rfc2898DeriveBytes at its
+        /// SHA-1/1000-iteration default, applied CBC with no authentication tag, and
+        /// carried an "isLocal" branch that returned a fixed user GUID.
+        ///
+        /// A session token has no reason to be reversible: it only needs to be
+        /// unpredictable and unique, which 256 bits from a CSPRNG gives us. The
+        /// token is a cache key, so nothing is derived from its contents.
+        /// </remarks>
+        public static string NewSessionToken()
         {
-            string EncryptionKey = Environment.GetEnvironmentVariable("FREEPOLL_SECURITY_KEY");
-            byte[] clearBytes = Encoding.Unicode.GetBytes(encryptString);
-            using (Aes encryptor = Aes.Create())
+            var bytes = new byte[32];
+            using (var rng = RandomNumberGenerator.Create())
             {
-                Rfc2898DeriveBytes pdb = new Rfc2898DeriveBytes(EncryptionKey, new byte[] {
-                0x49, 0x76, 0x61, 0x6e, 0x20, 0x4d, 0x65, 0x64, 0x76, 0x65, 0x64, 0x65, 0x76
-                });
-                encryptor.Key = pdb.GetBytes(32);
-                encryptor.IV = pdb.GetBytes(16);
-                using (MemoryStream ms = new MemoryStream())
-                {
-                    using (CryptoStream cs = new CryptoStream(ms, encryptor.CreateEncryptor(), CryptoStreamMode.Write))
-                    {
-                        cs.Write(clearBytes, 0, clearBytes.Length);
-                        cs.Close();
-                    }
-                    encryptString = Convert.ToBase64String(ms.ToArray());
-                }
+                rng.GetBytes(bytes);
             }
-            return encryptString;
-        }
 
-        public static string Decrypt(string cipherText)
-        {
-            var isLocal = false;
-            if (isLocal)
-            {
-                return "a64afc20-d22d-4e99-8f60-c04211e486c2";
-            }
-            try
-            {
-                string EncryptionKey = Environment.GetEnvironmentVariable("FREEPOLL_SECURITY_KEY");
-                cipherText = cipherText.Replace(" ", "+");
-                byte[] cipherBytes = Convert.FromBase64String(cipherText);
-                using (Aes encryptor = Aes.Create())
-                {
-                    Rfc2898DeriveBytes pdb = new Rfc2898DeriveBytes(EncryptionKey, new byte[] {
-                0x49, 0x76, 0x61, 0x6e, 0x20, 0x4d, 0x65, 0x64, 0x76, 0x65, 0x64, 0x65, 0x76
-                });
-                    encryptor.Key = pdb.GetBytes(32);
-                    encryptor.IV = pdb.GetBytes(16);
-                    using (MemoryStream ms = new MemoryStream())
-                    {
-                        using (CryptoStream cs = new CryptoStream(ms, encryptor.CreateDecryptor(), CryptoStreamMode.Write))
-                        {
-                            cs.Write(cipherBytes, 0, cipherBytes.Length);
-                            cs.Close();
-                        }
-                        cipherText = Encoding.Unicode.GetString(ms.ToArray());
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine(ex.StackTrace);
-                cipherText = string.Empty;
-            }
-            return cipherText;
+            // URL-safe base64 so the value survives headers and query strings
+            // without escaping (the old code had to patch " " back to "+").
+            return Convert.ToBase64String(bytes)
+                .Replace('+', '-')
+                .Replace('/', '_')
+                .TrimEnd('=');
         }
     }
 }

@@ -22,7 +22,20 @@ namespace freepoll.ViewModels
     public class Social
     {
         public string platform { get; set; }
+
+        /// <summary>
+        /// The credential issued by the provider: a Google id_token, or a
+        /// GitHub/Facebook access token. This is what the server verifies.
+        /// </summary>
+        public string token { get; set; }
+
+        /// <summary>
+        /// Ignored. The provider id is read from the verified token instead;
+        /// trusting the caller's value was an authentication bypass.
+        /// </summary>
         public string platformid { get; set; }
+
+        /// <summary>Ignored. The avatar comes from the verified profile.</summary>
         public string platformImage { get; set; }
     }
 

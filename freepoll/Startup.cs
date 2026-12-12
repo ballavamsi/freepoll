@@ -1,3 +1,4 @@
+﻿using freepoll.Auth;
 using freepoll.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -10,6 +11,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.OpenApi.Models;
 using System;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 
 namespace freepoll
@@ -26,10 +28,38 @@ namespace freepoll
         // This method gets called by the runtime. Use this method to add services to the container.
         public void ConfigureServices(IServiceCollection services)
         {
+            // FREEPOLL_ALLOWED_ORIGINS: comma-separated list, e.g.
+            // "https://flashsurvey.netlify.app,http://localhost:4200".
+            // Unset keeps the previous allow-any behaviour so local work is not
+            // broken, but it should be set wherever this is actually deployed.
+            var allowedOrigins = (Environment.GetEnvironmentVariable("FREEPOLL_ALLOWED_ORIGINS") ?? string.Empty)
+                .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(o => o.Trim())
+                .Where(o => o.Length > 0)
+                .ToArray();
+
             services.AddCors(c =>
             {
-                c.AddPolicy("AllowOrigin", options => options.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod());
+                c.AddPolicy("AllowOrigin", options =>
+                {
+                    if (allowedOrigins.Length > 0)
+                    {
+                        options.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod();
+                    }
+                    else
+                    {
+                        options.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod();
+                    }
+                });
             });
+
+            // Typed HttpClient so provider verification reuses pooled connections
+            // instead of creating a socket per login.
+            services.AddHttpClient<ISocialTokenVerifier, SocialTokenVerifier>(client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(10);
+            });
+
             services.AddControllers();
             services.AddSwaggerGen(c =>
             {

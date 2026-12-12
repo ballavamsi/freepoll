@@ -1,13 +1,15 @@
-﻿using AutoMapper;
+using AutoMapper;
+using freepoll.Auth;
 using freepoll.Common;
 using freepoll.Models;
 using freepoll.ViewModels;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using System;
-using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using static freepoll.Common.ResponseMessages;
 
 namespace freepoll.Controllers
@@ -19,129 +21,161 @@ namespace freepoll.Controllers
         private readonly IMapper _mapper;
         private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly IMemoryCache _memoryCache;
+        private readonly ISocialTokenVerifier _tokenVerifier;
+        private readonly ILogger<UserController> _logger;
 
-        public UserController(FreePollDBContext dBContext, IMapper mapper, IHttpContextAccessor httpContextAccessor, IMemoryCache memoryCache)
+        public UserController(
+            FreePollDBContext dBContext,
+            IMapper mapper,
+            IHttpContextAccessor httpContextAccessor,
+            IMemoryCache memoryCache,
+            ISocialTokenVerifier tokenVerifier,
+            ILogger<UserController> logger)
         {
             _dBContext = dBContext;
             _mapper = mapper;
             _httpContextAccessor = httpContextAccessor;
             _memoryCache = memoryCache;
+            _tokenVerifier = tokenVerifier;
+            _logger = logger;
         }
 
-        //[Route("register")]
-        //[HttpPut]
-
-        //public IActionResult RegisterPollUser([FromBody] UserViewModel newUser)
-        //{
-        //    int result = 0;
-        //    UserResponseViewModel userResponseViewModel = new UserResponseViewModel();
-        //    User olduser = _dBContext.User.Where(x => x.Email == newUser.userEmail.ToLower()).FirstOrDefault();
-        //    if (olduser != null)
-        //    {
-        //        User user = new User();
-        //        user.Name = newUser.userName;
-        //        user.Email = newUser.userEmail;
-        //        //user.Password = newUser.password;
-        //        user.PhotoUrl = newUser.profileUrl;
-        //        user.Github = newUser.github;
-        //        user.Google = newUser.google;
-        //        user.Facebook = newUser.facebook;
-        //        user.CreatedTime = DateTime.UtcNow;
-        //        user.Status = 1;
-        //        user.UserGuid = Guid.NewGuid().ToString();
-
-        //        _dBContext.User.Add(user);
-        //        result = _dBContext.SaveChanges();
-
-        //        if (result > 0)
-        //        {
-        //            userResponseViewModel.profileUrl = user.PhotoUrl;
-        //            userResponseViewModel.userName = user.Name;
-        //            userResponseViewModel.userEmail = user.Email;
-        //            userResponseViewModel.UserGuid = user.UserGuid;
-        //        }
-        //        else
-        //        {
-        //            return BadRequest("Registration Failed . Please try again");
-        //        }
-        //    }
-        //    else
-        //    {
-        //        return BadRequest("User already exists");
-        //    }
-
-        //    return Ok(userResponseViewModel);
-        //}
-
+        /// <summary>
+        /// Exchanges a social provider credential for a freepoll session token.
+        /// </summary>
+        /// <remarks>
+        /// The caller must send the credential it received from the provider
+        /// (Google id_token, or a GitHub/Facebook access token). Identity is taken
+        /// from whatever the provider confirms, never from the request body:
+        /// previously the endpoint trusted the caller's own email and platform id,
+        /// which let anyone obtain a session for any account.
+        /// </remarks>
         [Route("login")]
         [HttpPost]
-        public IActionResult UserLogin([FromBody] LoginViewModel logindetails)
+        public async Task<IActionResult> UserLogin([FromBody] LoginViewModel logindetails)
         {
-            User user = new User();
-            UserResponseViewModel userResponseViewModel = new UserResponseViewModel();
+            if (logindetails?.platformdetail == null)
+            {
+                return BadRequest(Messages.UnauthorizedUserError);
+            }
 
-            List<User> users = new List<User>();
-            users = _dBContext.User.ToList();
+            var identity = await _tokenVerifier.VerifyAsync(
+                logindetails.platformdetail.platform,
+                logindetails.platformdetail.token);
 
-            user = users.Where(x => x.Email == logindetails.email.ToLower()).FirstOrDefault();
+            if (identity == null)
+            {
+                _logger.LogWarning("Rejected a login: provider did not confirm the credential");
+                return Unauthorized(Messages.UnauthorizedUserError);
+            }
+
+            if (string.IsNullOrWhiteSpace(identity.Email) || !identity.EmailVerified)
+            {
+                // Accounts are keyed by email, so an unverified one would let a
+                // caller claim somebody else's address at the provider.
+                _logger.LogWarning("Rejected a {Platform} login: no verified email", identity.Platform);
+                return Unauthorized(Messages.UnauthorizedUserError);
+            }
+
+            var email = identity.Email;
+
+            // Match on the provider id first: it survives the user changing their
+            // email at the provider. Fall back to email for pre-existing accounts.
+            var user = _dBContext.User.FirstOrDefault(x =>
+                           (identity.Platform == "google" && x.Google == identity.PlatformId) ||
+                           (identity.Platform == "github" && x.Github == identity.PlatformId) ||
+                           (identity.Platform == "facebook" && x.Facebook == identity.PlatformId))
+                       ?? _dBContext.User.FirstOrDefault(x => x.Email == email);
 
             if (user == null)
             {
-                user = new User();
-                user.Name = logindetails.name;
-                user.Email = logindetails.email;
-                user.Password = string.Empty;
-                user.PhotoUrl = logindetails.platformdetail.platformImage;
-                user.Github = logindetails.platformdetail.platform == "github" ? logindetails.platformdetail.platformid : string.Empty;
-                user.Google = logindetails.platformdetail.platform == "google" ? logindetails.platformdetail.platformid : string.Empty;
-                user.Facebook = logindetails.platformdetail.platform == "facebook" ? logindetails.platformdetail.platformid : string.Empty;
-                user.CreatedTime = DateTime.UtcNow;
-                user.Status = 1;
-                user.UserGuid = Guid.NewGuid().ToString();
-
+                user = new User
+                {
+                    Name = identity.Name,
+                    Email = email,
+                    Password = string.Empty,
+                    PhotoUrl = identity.PhotoUrl,
+                    Github = string.Empty,
+                    Google = string.Empty,
+                    Facebook = string.Empty,
+                    CreatedTime = DateTime.UtcNow,
+                    Status = 1,
+                    UserGuid = Guid.NewGuid().ToString(),
+                };
+                LinkPlatform(user, identity);
                 _dBContext.User.Add(user);
-                int result = _dBContext.SaveChanges();
-            }
-
-            if (user.Status == 0)
-                return BadRequest(Messages.Inactiveusererror);
-
-            if (logindetails.platformdetail.platform.ToLower() == "google" && string.IsNullOrEmpty(user.Google))
-            {
-                user.Google = logindetails.platformdetail.platformid;
-                _dBContext.User.Update(user);
                 _dBContext.SaveChanges();
-            }
-            if (logindetails.platformdetail.platform.ToLower() == "facebook" && string.IsNullOrEmpty(user.Facebook))
-            {
-                user.Facebook = logindetails.platformdetail.platformid;
-                _dBContext.User.Update(user);
-                _dBContext.SaveChanges();
-            }
-            if (logindetails.platformdetail.platform.ToLower() == "github" && string.IsNullOrEmpty(user.Github))
-            {
-                user.Github = logindetails.platformdetail.platformid;
-                _dBContext.User.Update(user);
-                _dBContext.SaveChanges();
-            }
-
-            if (logindetails.platformdetail.platform.ToLower() == "google" && user.Google == logindetails.platformdetail.platformid ||
-               logindetails.platformdetail.platform.ToLower() == "github" && user.Github == logindetails.platformdetail.platformid ||
-               logindetails.platformdetail.platform.ToLower() == "facebook" && user.Facebook == logindetails.platformdetail.platformid)
-            {
-                userResponseViewModel.profileUrl = user.PhotoUrl;
-                userResponseViewModel.userName = user.Name;
-                userResponseViewModel.userEmail = user.Email;
-                string encryptedString = Security.Encrypt(user.UserGuid);
-                userResponseViewModel.UserGuid = encryptedString;
-
-                _memoryCache.Set(encryptedString, user);
             }
             else
             {
-                return BadRequest(Messages.Inactiveusererror);
+                if (user.Status == 0)
+                {
+                    return BadRequest(Messages.Inactiveusererror);
+                }
+
+                // Only link a provider to an account whose verified email matches,
+                // so a fresh provider account cannot attach itself to someone else.
+                if (!PlatformLinked(user, identity.Platform))
+                {
+                    if (!string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _logger.LogWarning("Refused to link a {Platform} identity to a different account", identity.Platform);
+                        return Unauthorized(Messages.UnauthorizedUserError);
+                    }
+                    LinkPlatform(user, identity);
+                    _dBContext.User.Update(user);
+                    _dBContext.SaveChanges();
+                }
+                else if (!PlatformMatches(user, identity))
+                {
+                    // The account is already linked to a different provider account.
+                    _logger.LogWarning("Rejected a {Platform} login: provider id does not match the linked account", identity.Platform);
+                    return Unauthorized(Messages.UnauthorizedUserError);
+                }
             }
-            return Ok(userResponseViewModel);
+
+            var sessionToken = Security.NewSessionToken();
+            _memoryCache.Set(sessionToken, user, TimeSpan.FromHours(12));
+
+            return Ok(new UserResponseViewModel
+            {
+                UserGuid = sessionToken,
+                userName = user.Name,
+                userEmail = user.Email,
+                profileUrl = user.PhotoUrl,
+            });
+        }
+
+        private static bool PlatformLinked(User user, string platform)
+        {
+            switch (platform)
+            {
+                case "google": return !string.IsNullOrEmpty(user.Google);
+                case "github": return !string.IsNullOrEmpty(user.Github);
+                case "facebook": return !string.IsNullOrEmpty(user.Facebook);
+                default: return false;
+            }
+        }
+
+        private static bool PlatformMatches(User user, SocialIdentity identity)
+        {
+            switch (identity.Platform)
+            {
+                case "google": return user.Google == identity.PlatformId;
+                case "github": return user.Github == identity.PlatformId;
+                case "facebook": return user.Facebook == identity.PlatformId;
+                default: return false;
+            }
+        }
+
+        private static void LinkPlatform(User user, SocialIdentity identity)
+        {
+            switch (identity.Platform)
+            {
+                case "google": user.Google = identity.PlatformId; break;
+                case "github": user.Github = identity.PlatformId; break;
+                case "facebook": user.Facebook = identity.PlatformId; break;
+            }
         }
     }
 }

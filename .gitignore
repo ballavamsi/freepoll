@@ -10,3 +10,7 @@ actions-runner/_work/freepoll/freepoll/
 
 # gource visualisation log
 gource.log
+
+# build output
+[Bb]in/
+[Oo]bj/

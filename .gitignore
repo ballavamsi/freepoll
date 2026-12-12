@@ -1,9 +1,12 @@
 *.cache
 */bin/*
 */obj/*
-.vs/freepoll/DesignTimeBuild/.dtbcache.v2
-.vs/freepoll/v16/.suo
-/.vs/freepoll/v16/TestStore/0/testlog.manifest
-/.vs/freepoll/v16/TestStore/0/000.testlog
 *.log
 actions-runner/_work/freepoll/freepoll/
+
+# Visual Studio / IDE state
+.vs/
+*.csproj.user
+
+# gource visualisation log
+gource.log

@@ -14,3 +14,6 @@ gource.log
 # build output
 [Bb]in/
 [Oo]bj/
+
+# Local secrets (docker-compose reads these)
+.env

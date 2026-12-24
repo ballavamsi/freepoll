@@ -1,4 +1,5 @@
 ﻿using freepoll.Auth;
+using System.Threading.RateLimiting;
 using freepoll.Mapping;
 using freepoll.Models;
 using Microsoft.AspNetCore.Builder;
@@ -24,27 +25,32 @@ namespace freepoll
 
             // FREEPOLL_ALLOWED_ORIGINS: comma-separated list, e.g.
             // "https://flashsurvey.netlify.app,http://localhost:4200".
-            // Unset keeps the previous allow-any behaviour so local work is not
-            // broken, but it should be set wherever this is actually deployed.
+            // Unset falls back to the local Angular dev server only (fails closed).
             var allowedOrigins = (Environment.GetEnvironmentVariable("FREEPOLL_ALLOWED_ORIGINS") ?? string.Empty)
                 .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
                 .Select(o => o.Trim())
                 .Where(o => o.Length > 0)
                 .ToArray();
+            if (allowedOrigins.Length == 0)
+            {
+                allowedOrigins = new[] { "http://localhost:4200" };
+            }
 
             builder.Services.AddCors(c =>
             {
                 c.AddPolicy("AllowOrigin", options =>
                 {
-                    if (allowedOrigins.Length > 0)
-                    {
-                        options.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod();
-                    }
-                    else
-                    {
-                        options.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod();
-                    }
+                    options.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod();
                 });
+            });
+
+            // Login guard: 10 attempts per minute per client address.
+            builder.Services.AddRateLimiter(limiter =>
+            {
+                limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+                limiter.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(
+                    ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             });
 
             // Typed HttpClient so provider verification reuses pooled connections
@@ -93,15 +99,19 @@ namespace freepoll
                 app.UseDeveloperExceptionPage();
             }
 
-            app.UseSwagger();
-            app.UseSwaggerUI(c =>
+            if (app.Environment.IsDevelopment())
             {
-                c.SwaggerEndpoint("/swagger/v1/swagger.json", "Freepoll API");
-            });
+                app.UseSwagger();
+                app.UseSwaggerUI(c =>
+                {
+                    c.SwaggerEndpoint("/swagger/v1/swagger.json", "Freepoll API");
+                });
+            }
 
             //app.UseHttpsRedirection();
             app.UseCors("AllowOrigin");
             app.UseRouting();
+            app.UseRateLimiter();
             app.UseAuthorization();
             app.MapControllers();
 

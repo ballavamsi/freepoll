@@ -1,6 +1,7 @@
-﻿using freepoll.Common;
+﻿﻿using freepoll.Common;
 using freepoll.Models;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,10 +12,21 @@ namespace freepoll.Controllers
     public class StatusController : Controller
     {
         private readonly FreePollDBContext _dBContext;
+        private readonly IMemoryCache _memoryCache;
 
-        public StatusController(FreePollDBContext dBContext)
+        public StatusController(FreePollDBContext dBContext, IMemoryCache memoryCache)
         {
             _dBContext = dBContext;
+            _memoryCache = memoryCache;
+        }
+
+        // Writes change shared lookup data, so they need a signed-in session.
+        private bool IsSignedIn()
+        {
+            string userId = Request.Headers[Constants.UserToken];
+            if (string.IsNullOrEmpty(userId)) return false;
+            _memoryCache.TryGetValue(userId, out User user);
+            return user != null;
         }
 
         [HttpGet]
@@ -31,25 +43,28 @@ namespace freepoll.Controllers
         }
 
         [HttpPut]
-        public Status PutStatus(Status status)
+        public IActionResult PutStatus(Status status)
         {
+            if (!IsSignedIn()) return Unauthorized(ResponseMessages.Messages.UserNotFoundError);
             _dBContext.Status.Add(status);
             _dBContext.SaveChanges();
-            return status;
+            return Ok(status);
         }
 
         [HttpPost]
-        public Status UpdateStatus(Status status)
+        public IActionResult UpdateStatus(Status status)
         {
+            if (!IsSignedIn()) return Unauthorized(ResponseMessages.Messages.UserNotFoundError);
             _dBContext.Status.Update(status);
             _dBContext.SaveChanges();
-            return status;
+            return Ok(status);
         }
 
         [HttpDelete]
         [Route("{id}")]
         public IActionResult DeleteStatus(int id)
         {
+            if (!IsSignedIn()) return Unauthorized(ResponseMessages.Messages.UserNotFoundError);
             try
             {
                 Status s = _dBContext.Status.Where(x => x.Statusid == id).FirstOrDefault();
@@ -57,9 +72,9 @@ namespace freepoll.Controllers
                 _dBContext.SaveChanges();
                 return Ok(true);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return Ok(ex.Message);
+                return BadRequest();
             }
         }
     }

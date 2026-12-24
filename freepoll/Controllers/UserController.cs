@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.RateLimiting;
 using static freepoll.Common.ResponseMessages;
 
 namespace freepoll.Controllers
@@ -52,6 +53,7 @@ namespace freepoll.Controllers
         /// </remarks>
         [Route("login")]
         [HttpPost]
+        [EnableRateLimiting("login")]
         public async Task<IActionResult> UserLogin([FromBody] LoginViewModel logindetails)
         {
             if (logindetails?.platformdetail == null)
@@ -144,6 +146,16 @@ namespace freepoll.Controllers
                 userEmail = user.Email,
                 profileUrl = user.PhotoUrl,
             });
+        }
+
+        /// <summary>Ends the current session so its token stops working at once.</summary>
+        [Route("logout")]
+        [HttpPost]
+        public IActionResult UserLogout()
+        {
+            string token = Request.Headers[Constants.UserToken];
+            if (!string.IsNullOrEmpty(token)) _memoryCache.Remove(token);
+            return Ok();
         }
 
         private static bool PlatformLinked(User user, string platform)
